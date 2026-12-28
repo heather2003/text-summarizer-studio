@@ -7,7 +7,7 @@ sdk: static
 app_file: index.html
 pinned: false
 license: mit
-short_description: Extractive text summarizer that runs locally in your browser
+short_description: Extractive text summarizer, runs in your browser
 ---
 
 # Text Summarizer Studio
