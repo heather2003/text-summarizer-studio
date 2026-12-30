@@ -11,6 +11,8 @@ seconds.
 - Picks the most representative sentences from your text and returns them in
   their original order.
 - Extracts the top keywords.
+- Handles English, Chinese, and Japanese text: CJK sentences are split on
+  `。！？` and scored with character bigrams, since those scripts have no spaces.
 - Reports word counts, compression ratio, and estimated reading time.
 - Runs entirely locally: the web demo processes text in your browser, and the
   command-line tool never sends data anywhere.
@@ -20,7 +22,7 @@ seconds.
 This is a transparent, rule-based extractive summarizer (keyword frequency
 plus sentence position). It is **not** a large language model and it never
 invents text: every summary sentence comes from the input, which makes the
-output easy to verify. It works best on English prose with clear sentences;
+output easy to verify. It works best on prose with clear sentences;
 poetry, tables, and heavily abbreviated notes will summarize poorly.
 
 ## Quick start

@@ -34,8 +34,16 @@ STOPWORDS = {
     "yourself", "yourselves",
 }
 
-_SENTENCE_RE = re.compile(r"[^.!?]+[.!?]+[\"')\]]*|[^.!?]+$")
-_WORD_RE = re.compile(r"[a-z][a-z'-]*")
+_SENTENCE_RE = re.compile(r"[^.!?。！？]+[.!?。！？]+[\"')\]」』]*|[^.!?。！？]+$")
+_WORD_RE = re.compile(r"[a-z][a-z'-]*|[\uac00-\ud7af]+")
+# Han, Hiragana and Katakana are written without spaces, so they are scored
+# with overlapping character bigrams instead of whitespace-delimited words.
+_CJK_RUN_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+_CJK_STOP_CHARS = set(
+    "的了是是在和与與及或也都就而但被把让讓对對从從到为為以于於之其这這那"
+    "有没沒有不我你他她它们們个個中上下里裡后後前时時会會能可要想去来來"
+    "过過着著地得吗嗎呢吧啊呀はがをにのへとでもあるいるする"
+)
 
 
 @dataclass
@@ -59,7 +67,41 @@ def split_sentences(text: str) -> list[str]:
 
 
 def tokenize(text: str) -> list[str]:
-    return _WORD_RE.findall(text.lower())
+    """Return scoring features: Latin/Korean words plus CJK character bigrams."""
+    features = _WORD_RE.findall(text.lower())
+    for run in _CJK_RUN_RE.findall(text):
+        if len(run) == 1:
+            if run not in _CJK_STOP_CHARS:
+                features.append(run)
+        else:
+            features.extend(
+                run[i : i + 2]
+                for i in range(len(run) - 1)
+                if run[i] not in _CJK_STOP_CHARS and run[i + 1] not in _CJK_STOP_CHARS
+            )
+    return features
+
+
+def _count_units(text: str) -> int:
+    """Count reading units: words for spaced scripts, characters for CJK."""
+    return len(_WORD_RE.findall(text.lower())) + sum(
+        len(run) for run in _CJK_RUN_RE.findall(text)
+    )
+
+
+def _reading_minutes(text: str) -> float:
+    words = len(_WORD_RE.findall(text.lower()))
+    cjk_chars = sum(len(run) for run in _CJK_RUN_RE.findall(text))
+    return round(words / 200 + cjk_chars / 400, 2)
+
+
+def _join_sentences(sentences: list[str]) -> str:
+    joined = ""
+    for sentence in sentences:
+        if joined and not joined.endswith(("。", "！", "？")):
+            joined += " "
+        joined += sentence
+    return joined
 
 
 def summarize(text: str, max_sentences: int = 3) -> SummaryResult:
@@ -95,11 +137,20 @@ def summarize(text: str, max_sentences: int = 3) -> SummaryResult:
     chosen_count = min(max_sentences, len(sentences))
     chosen = sorted(scored, reverse=True)[:chosen_count]
     chosen.sort(key=lambda item: item[1])  # restore original order
-    summary = " ".join(sentence for _, _, sentence in chosen)
+    summary = _join_sentences([sentence for _, _, sentence in chosen])
 
-    keywords = [word for word, _ in frequencies.most_common(8)]
-    original_words = len(tokenize(text))
-    summary_words = len(tokenize(summary))
+    # One-off CJK bigrams are usually fragments of a longer phrase, so when
+    # enough repeated bigrams exist, keywords keep only the repeated ones.
+    repeated_cjk = sum(
+        1 for word, count in frequencies.items() if count >= 2 and _CJK_RUN_RE.fullmatch(word)
+    )
+    keywords = [
+        word
+        for word, count in frequencies.most_common()
+        if not (repeated_cjk >= 3 and count < 2 and _CJK_RUN_RE.fullmatch(word))
+    ][:8]
+    original_words = _count_units(text)
+    summary_words = _count_units(summary)
 
     return SummaryResult(
         summary=summary,
@@ -109,7 +160,7 @@ def summarize(text: str, max_sentences: int = 3) -> SummaryResult:
         original_words=original_words,
         summary_words=summary_words,
         compression_ratio=round(summary_words / original_words, 3) if original_words else 0.0,
-        estimated_reading_minutes=round(original_words / 200, 2),
+        estimated_reading_minutes=_reading_minutes(text),
     )
 
 
