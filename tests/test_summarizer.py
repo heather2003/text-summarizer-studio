@@ -44,6 +44,28 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(result.summary, "Only one sentence here.")
         self.assertEqual(result.summary_sentences, 1)
 
+    def test_chinese_text_is_split_and_scored(self):
+        text = (
+            "人工智慧正在改變工作方式。許多團隊使用自動化工具提高效率。"
+            "人工智慧也帶來新的挑戰，團隊需要學習新技能。"
+            "效率提升讓團隊有更多時間創新。"
+        )
+        result = summarize(text, max_sentences=2)
+        self.assertEqual(result.original_sentences, 4)
+        self.assertEqual(result.summary_sentences, 2)
+        self.assertGreater(result.original_words, result.summary_words)
+        self.assertGreater(result.summary_words, 0)
+        self.assertIn("團隊", result.keywords)
+        for sentence in split_sentences(result.summary):
+            self.assertIn(sentence, text)
+
+    def test_japanese_punctuation_and_mixed_text(self):
+        text = "東京は大きな都市です。Many people visit Tokyo every year! 東京には多くの公園があります。"
+        result = summarize(text, max_sentences=2)
+        self.assertEqual(result.original_sentences, 3)
+        self.assertGreater(result.original_words, 0)
+        self.assertTrue(result.keywords)
+
     def test_empty_input_raises(self):
         with self.assertRaises(ValueError):
             summarize("   ")
