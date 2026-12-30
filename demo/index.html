@@ -23,7 +23,7 @@
 <body>
 <main>
   <h1>Text Summarizer Studio</h1>
-  <p class="sub">Paste any English text and get a short extractive summary, keywords, and reading stats.
+  <p class="sub">Paste English, Chinese, or Japanese text and get a short extractive summary, keywords, and reading stats.
   Everything runs locally in your browser &mdash; your text is never uploaded.</p>
 
   <label for="input"><strong>Your text</strong></label>
@@ -58,9 +58,27 @@
 </main>
 <script>
 const STOP = new Set(("a about above after again against all am an and any are as at be because been before being below between both but by could did do does doing down during each few for from further had has have having he her here hers herself him himself his how i if in into is it its itself just me more most my myself no nor not now of off on once only or other our ours ourselves out over own same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very was we were what when where which while who whom why will with you your yours yourself yourselves").split(" "));
+const CJK_STOP = new Set([..."的了是是在和与與及或也都就而但被把让讓对對从從到为為以于於之其这這那有没沒有不我你他她它们們个個中上下里裡后後前时時会會能可要想去来來过過着著地得吗嗎呢吧啊呀はがをにのへとでもあるいるする"]);
+const CJK_RUN = /[぀-ヿ㐀-䶿一-鿿豈-﫿]+/g;
 const $ = id => document.getElementById(id);
-const tokens = t => (t.toLowerCase().match(/[a-z][a-z'-]*/g) || []);
-const sentences = t => (t.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || []).map(s => s.trim()).filter(Boolean);
+const wordTokens = t => (t.toLowerCase().match(/[a-z][a-z'-]*|[가-힯]+/g) || []);
+const cjkRuns = t => (t.match(CJK_RUN) || []);
+// Han/Hiragana/Katakana have no spaces, so score overlapping character bigrams.
+function tokens(t) {
+  const features = wordTokens(t);
+  for (const run of cjkRuns(t)) {
+    if (run.length === 1) { if (!CJK_STOP.has(run)) features.push(run); }
+    else for (let i = 0; i < run.length - 1; i++) {
+      const pair = run.slice(i, i + 2);
+      if (!CJK_STOP.has(pair[0]) && !CJK_STOP.has(pair[1])) features.push(pair);
+    }
+  }
+  return features;
+}
+const countUnits = t => wordTokens(t).length + cjkRuns(t).reduce((a, r) => a + r.length, 0);
+const sentences = t => (t.replace(/\s+/g, " ").trim().match(/[^.!?。！？]+[.!?。！？]+["')\]」』]*|[^.!?。！？]+$/g) || []).map(s => s.trim()).filter(Boolean);
+const joinSentences = list => list.reduce((joined, s) => joined + (joined && !/[。！？]$/.test(joined) ? " " : "") + s, "");
+const isCjk = w => /^[぀-ヿ㐀-䶿一-鿿豈-﫿]+$/.test(w);
 
 function summarize(text, maxSentences) {
   const sents = sentences(text);
@@ -76,10 +94,14 @@ function summarize(text, maxSentences) {
   });
   const chosen = [...scored].sort((a, b) => b.score - a.score).slice(0, Math.min(maxSentences, sents.length))
     .sort((a, b) => a.i - b.i);
-  const summary = chosen.map(c => c.s).join(" ");
-  const keywords = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(e => e[0]);
-  const ow = tokens(text).length, sw = tokens(summary).length;
-  return { summary, keywords, ow, sw, ratio: ow ? Math.round(sw / ow * 100) : 0, minutes: (ow / 200).toFixed(2) };
+  const summary = joinSentences(chosen.map(c => c.s));
+  const repeatedCjk = [...freq.entries()].filter(([w, c]) => c >= 2 && isCjk(w)).length;
+  const keywords = [...freq.entries()].sort((a, b) => b[1] - a[1])
+    .filter(([w, c]) => !(repeatedCjk >= 3 && c < 2 && isCjk(w)))
+    .slice(0, 8).map(e => e[0]);
+  const ow = countUnits(text), sw = countUnits(summary);
+  const minutes = (wordTokens(text).length / 200 + cjkRuns(text).reduce((a, r) => a + r.length, 0) / 400).toFixed(2);
+  return { summary, keywords, ow, sw, ratio: ow ? Math.round(sw / ow * 100) : 0, minutes };
 }
 
 $("count").addEventListener("input", e => $("countLabel").textContent = e.target.value);

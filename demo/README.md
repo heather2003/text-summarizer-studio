@@ -12,7 +12,7 @@ short_description: Extractive text summarizer, runs in your browser
 
 # Text Summarizer Studio
 
-Paste any English text and get a short extractive summary, keywords, and
+Paste English, Chinese, or Japanese text and get a short extractive summary, keywords, and
 reading stats. Everything runs locally in your browser; your text is never
 uploaded.
 
